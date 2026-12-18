@@ -11,7 +11,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(5001),
   CLIENT_URL: z.string().default('http://localhost:5173'),
   MONGO_URI: z.string().default('mongodb://localhost:27017/flowai'),
-  REDIS_URL: z.string().default('redis://localhost:6379'),
+  REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
   JWT_SECRET: z.string().min(16).default('dev-jwt-secret-change-in-production-32chars'),
   JWT_REFRESH_SECRET: z
     .string()
