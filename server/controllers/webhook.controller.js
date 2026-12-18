@@ -147,12 +147,20 @@ async function handleIncomingWebhook(req, res, next, mode) {
       triggerData: sanitizedPayload,
     });
 
-    await enqueueWorkflowExecution({
-      executionId: execution._id,
-      workflowId: workflow._id,
-      triggerItems: [{ json: sanitizedPayload }],
-      triggeredBy: 'webhook',
-    });
+    try {
+      await enqueueWorkflowExecution({
+        executionId: execution._id,
+        workflowId: workflow._id,
+        triggerItems: [{ json: sanitizedPayload }],
+        triggeredBy: 'webhook',
+      });
+    } catch (queueErr) {
+      execution.status = 'failed';
+      execution.error = queueErr.message;
+      execution.finishedAt = new Date();
+      await execution.save().catch(() => {});
+      throw queueErr;
+    }
 
     const responseMode = webhookNode?.params?.responseMode || 'immediate';
     if (responseMode === 'onFinish') {

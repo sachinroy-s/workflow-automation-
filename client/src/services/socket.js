@@ -8,7 +8,7 @@ export function getSocket() {
   if (!token) return null;
 
   if (!socketInstance) {
-    const url = import.meta.env.VITE_SOCKET_URL || window.location.origin;
+    const url = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5001';
     socketInstance = io(url, {
       auth: { token },
       autoConnect: true,

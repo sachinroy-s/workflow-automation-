@@ -2,11 +2,14 @@ const request = require('supertest');
 const app = require('../app');
 
 describe('Health & Error Handling', () => {
-  it('GET /api/health returns 200 and correlation ID header', async () => {
+  it('GET /api/health returns 200, dependency checks, and correlation ID header', async () => {
     const res = await request(app).get('/api/health');
 
     expect(res.statusCode).toBe(200);
-    expect(res.body.status).toBe('ok');
+    expect(['ok', 'degraded']).toContain(res.body.status);
+    expect(res.body.checks).toBeDefined();
+    expect(['ok', 'down']).toContain(res.body.checks.mongodb);
+    expect(['ok', 'down']).toContain(res.body.checks.redis);
     expect(res.body.service).toBe('flowai-server');
     expect(res.headers['x-correlation-id']).toBeDefined();
   });

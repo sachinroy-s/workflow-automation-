@@ -34,7 +34,7 @@ flowchart LR
    ```bash
    docker-compose exec server npm run seed
    ```
-4. Open the app at `http://localhost:5173`.
+4. Open the app at `http://localhost:5173` (API runs on `http://localhost:5001`).
 
 ### Demo Accounts (created by seed script)
 - **Demo User:** `demo@flowai.dev` / `DemoPass123!`

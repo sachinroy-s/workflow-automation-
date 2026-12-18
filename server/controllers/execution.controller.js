@@ -38,12 +38,20 @@ exports.executeWorkflowRoute = async (req, res, next) => {
         : [{ json: triggerData }]
       : null;
 
-    await enqueueWorkflowExecution({
-      executionId: execution._id,
-      workflowId: workflow._id,
-      triggerItems,
-      triggeredBy: 'manual',
-    });
+    try {
+      await enqueueWorkflowExecution({
+        executionId: execution._id,
+        workflowId: workflow._id,
+        triggerItems,
+        triggeredBy: 'manual',
+      });
+    } catch (queueErr) {
+      execution.status = 'failed';
+      execution.error = queueErr.message;
+      execution.finishedAt = new Date();
+      await execution.save().catch(() => {});
+      throw queueErr;
+    }
 
     res.status(202).json({ execution });
   } catch (err) {
@@ -130,12 +138,20 @@ exports.retryExecution = async (req, res, next) => {
         : [{ json: original.triggerData }]
       : null;
 
-    await enqueueWorkflowExecution({
-      executionId: retried._id,
-      workflowId: workflow._id,
-      triggerItems,
-      triggeredBy: retried.triggeredBy,
-    });
+    try {
+      await enqueueWorkflowExecution({
+        executionId: retried._id,
+        workflowId: workflow._id,
+        triggerItems,
+        triggeredBy: retried.triggeredBy,
+      });
+    } catch (queueErr) {
+      retried.status = 'failed';
+      retried.error = queueErr.message;
+      retried.finishedAt = new Date();
+      await retried.save().catch(() => {});
+      throw queueErr;
+    }
 
     res.status(202).json({ execution: retried });
   } catch (err) {

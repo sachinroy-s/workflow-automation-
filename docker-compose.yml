@@ -35,10 +35,10 @@ services:
     container_name: flowai-server
     restart: unless-stopped
     ports:
-      - "5000:5000"
+      - "5001:5001"
     environment:
       NODE_ENV: production
-      PORT: 5000
+      PORT: 5001
       CLIENT_URL: http://localhost:5173
       MONGO_URI: mongodb://mongo:27017/flowai
       REDIS_URL: redis://redis:6379

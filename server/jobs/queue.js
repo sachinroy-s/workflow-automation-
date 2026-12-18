@@ -1,5 +1,6 @@
 const { Queue } = require('bullmq');
 const { createRedisConnection } = require('../config/redis');
+const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 
 const EXECUTION_QUEUE_NAME = 'flowai-executions';
@@ -43,18 +44,32 @@ function getScheduleQueue() {
 }
 
 async function enqueueWorkflowExecution({ executionId, workflowId, triggerItems = null, triggeredBy = 'manual' }) {
-  const queue = getExecutionQueue();
-  const job = await queue.add('execute-workflow', {
-    executionId: executionId.toString(),
-    workflowId: workflowId.toString(),
-    triggerItems,
-    triggeredBy,
-  });
-  logger.info(
-    { jobId: job.id, executionId: executionId.toString(), workflowId: workflowId.toString() },
-    'Queued workflow execution job'
-  );
-  return job;
+  try {
+    const queue = getExecutionQueue();
+    const job = await Promise.race([
+      queue.add('execute-workflow', {
+        executionId: executionId.toString(),
+        workflowId: workflowId.toString(),
+        triggerItems,
+        triggeredBy,
+      }),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Redis queue timeout')), 2000)
+      ),
+    ]);
+    logger.info(
+      { jobId: job.id, executionId: executionId.toString(), workflowId: workflowId.toString() },
+      'Queued workflow execution job'
+    );
+    return job;
+  } catch (err) {
+    logger.warn({ err: err.message }, 'Failed to enqueue workflow execution (Redis unavailable)');
+    throw new AppError(
+      503,
+      'QUEUE_UNAVAILABLE',
+      'Execution queue (Redis) is currently unavailable. Please start Redis and try again.'
+    );
+  }
 }
 
 async function registerWorkflowSchedule(workflow) {
