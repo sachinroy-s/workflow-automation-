@@ -314,6 +314,10 @@ export const useEditorStore = create((set, get) => ({
     }));
   },
 
+  replaceWorkflowState: (updatedWorkflow) => {
+    set({ workflow: updatedWorkflow });
+  },
+
   setExecutionResult: (execution) => {
     const statusMap = {};
     (execution?.nodeResults || []).forEach((nr) => {

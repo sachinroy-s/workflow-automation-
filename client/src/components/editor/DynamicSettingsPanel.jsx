@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Play, Trash2, Loader2, Sparkles, X } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Play, Trash2, Loader2, Sparkles, X, Copy, Radio } from 'lucide-react';
 import { useEditorStore } from '../../store/editorStore';
 import { useToastStore } from '../../store/toastStore';
 import api, { getApiErrorMessage } from '../../services/api';
@@ -7,6 +7,7 @@ import { hasExpression, previewExpression } from '../../utils/expressionPreview'
 
 export function DynamicSettingsPanel() {
   const {
+    workflow,
     nodes,
     edges,
     selectedNodeId,
@@ -22,7 +23,38 @@ export function DynamicSettingsPanel() {
   const [testOutput, setTestOutput] = useState(null);
   const [testing, setTesting] = useState(false);
 
+  const [webhooks, setWebhooks] = useState(null);
+  const [listening, setListening] = useState(false);
+  const [testEventData, setTestEventData] = useState(null);
+  const pollRef = useRef(null);
+
   const selectedNode = nodes.find((n) => n.id === selectedNodeId);
+  const isWebhookTrigger = selectedNode?.data?.nodeType === 'webhook_trigger';
+
+  useEffect(() => {
+    if (!isWebhookTrigger || !workflow?._id) {
+      setWebhooks(null);
+      return undefined;
+    }
+    let mounted = true;
+    api
+      .post(`/webhooks/workflows/${workflow._id}/register`)
+      .then((res) => {
+        if (mounted) {
+          setWebhooks(res.data.webhooks);
+          if (res.data.webhooks?.test?.lastTestEvent) {
+            setTestEventData(res.data.webhooks.test.lastTestEvent);
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, [isWebhookTrigger, workflow?._id]);
+
   if (!selectedNode) {
     return (
       <aside className="flex w-80 shrink-0 flex-col items-center justify-center border-l border-border bg-surface p-6 text-center">
@@ -66,6 +98,49 @@ export function DynamicSettingsPanel() {
     updateNodeData(selectedNode.id, (d) => ({
       params: { ...(d.params || {}), [key]: value },
     }));
+  }
+
+  function copyWebhookUrl(path) {
+    const origin = import.meta.env.VITE_SOCKET_URL || window.location.origin;
+    const fullUrl = `${origin}${path}`;
+    navigator.clipboard.writeText(fullUrl);
+    addToast({ type: 'success', title: 'Copied URL', message: fullUrl });
+  }
+
+  async function handleListenForTestEvent() {
+    if (!workflow?._id) return;
+    setListening(true);
+    setTestEventData(null);
+    if (pollRef.current) clearInterval(pollRef.current);
+
+    try {
+      await api.post(`/webhooks/workflows/${workflow._id}/listen`);
+      addToast({ type: 'info', title: 'Listening', message: 'Send a request to the Test URL now.' });
+
+      let attempts = 0;
+      pollRef.current = setInterval(async () => {
+        attempts += 1;
+        try {
+          const res = await api.post(`/webhooks/workflows/${workflow._id}/register`);
+          const evt = res.data.webhooks?.test?.lastTestEvent;
+          if (evt) {
+            clearInterval(pollRef.current);
+            setListening(false);
+            setTestEventData(evt);
+            addToast({ type: 'success', title: 'Test event received' });
+          } else if (attempts >= 20) {
+            clearInterval(pollRef.current);
+            setListening(false);
+          }
+        } catch {
+          clearInterval(pollRef.current);
+          setListening(false);
+        }
+      }, 1500);
+    } catch (err) {
+      setListening(false);
+      addToast({ type: 'error', title: 'Listen failed', message: getApiErrorMessage(err) });
+    }
   }
 
   async function handleTestSingleNode() {
@@ -138,6 +213,65 @@ export function DynamicSettingsPanel() {
             className="w-full rounded-lg border border-border bg-elevated px-3 py-1.5 text-xs text-content-primary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
         </div>
+
+        {/* Webhook URLs & Listen for Test Event */}
+        {isWebhookTrigger && webhooks && (
+          <div className="rounded-lg border border-border bg-elevated/50 p-3 space-y-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-warning">
+              Webhook Endpoints
+            </p>
+            <div>
+              <label className="block text-[10px] text-content-muted mb-1">Test URL</label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  readOnly
+                  value={webhooks.test?.url || ''}
+                  className="flex-1 rounded border border-border bg-app px-2 py-1 font-mono text-[10px] text-content-secondary"
+                />
+                <button
+                  type="button"
+                  onClick={() => copyWebhookUrl(webhooks.test?.url)}
+                  title="Copy Test URL"
+                  className="rounded border border-border bg-surface p-1.5 text-content-secondary hover:text-content-primary"
+                >
+                  <Copy className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className="block text-[10px] text-content-muted mb-1">Production URL</label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  readOnly
+                  value={webhooks.production?.url || ''}
+                  className="flex-1 rounded border border-border bg-app px-2 py-1 font-mono text-[10px] text-content-secondary"
+                />
+                <button
+                  type="button"
+                  onClick={() => copyWebhookUrl(webhooks.production?.url)}
+                  title="Copy Production URL"
+                  className="rounded border border-border bg-surface p-1.5 text-content-secondary hover:text-content-primary"
+                >
+                  <Copy className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleListenForTestEvent}
+              disabled={listening}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-warning/50 bg-warning/10 px-3 py-1.5 text-xs font-medium text-warning hover:bg-warning/20 disabled:opacity-70"
+            >
+              {listening ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Radio className="h-3.5 w-3.5" />}
+              {listening ? 'Waiting for test call...' : 'Listen for test event'}
+            </button>
+            {testEventData && (
+              <pre className="max-h-32 overflow-auto rounded border border-border bg-app p-2 font-mono text-[10px] text-content-secondary">
+                {JSON.stringify(testEventData, null, 2)}
+              </pre>
+            )}
+          </div>
+        )}
 
         {/* Dynamic Fields from paramsSchema */}
         {schema.map((field) => {

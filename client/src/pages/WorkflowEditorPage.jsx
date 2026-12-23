@@ -23,6 +23,8 @@ import {
   Download,
   X,
   RotateCcw,
+  Power,
+  Globe,
 } from 'lucide-react';
 import { useEditorStore } from '../store/editorStore';
 import { useToastStore } from '../store/toastStore';
@@ -68,6 +70,7 @@ function EditorCanvas() {
     addNode,
     saveWorkflow,
     setWorkflowMeta,
+    replaceWorkflowState,
     undo,
     redo,
     copySelected,
@@ -238,6 +241,32 @@ function EditorCanvas() {
     }
   }
 
+  async function handleToggleStatus() {
+    if (!workflow) return;
+    const nextStatus = workflow.status === 'published' ? 'draft' : 'published';
+    try {
+      const res = await api.patch(`/workflows/${id}/status`, { status: nextStatus });
+      replaceWorkflowState(res.data.workflow);
+      addToast({ type: 'success', title: `Workflow ${nextStatus}` });
+    } catch (err) {
+      addToast({ type: 'error', title: 'Status update failed', message: getApiErrorMessage(err) });
+    }
+  }
+
+  async function handleToggleActive() {
+    if (!workflow) return;
+    try {
+      const res = await api.patch(`/workflows/${id}/active`, { isActive: !workflow.isActive });
+      replaceWorkflowState(res.data.workflow);
+      addToast({
+        type: 'success',
+        title: res.data.workflow.isActive ? 'Workflow activated' : 'Workflow paused',
+      });
+    } catch (err) {
+      addToast({ type: 'error', title: 'Toggle failed', message: getApiErrorMessage(err) });
+    }
+  }
+
   async function handleExport() {
     try {
       const res = await api.get(`/workflows/${id}/export`);
@@ -377,6 +406,34 @@ function EditorCanvas() {
           </button>
 
           <div className="mx-1.5 h-5 w-px bg-border" />
+
+          <button
+            type="button"
+            onClick={handleToggleStatus}
+            title="Toggle Draft / Published"
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium capitalize transition-colors ${
+              workflow?.status === 'published'
+                ? 'border-info/40 bg-info/15 text-info'
+                : 'border-border bg-elevated text-content-secondary hover:text-content-primary'
+            }`}
+          >
+            <Globe className="h-3.5 w-3.5" />
+            {workflow?.status || 'draft'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleActive}
+            title="Activate / Pause workflow"
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              workflow?.isActive
+                ? 'border-success/40 bg-success/15 text-success'
+                : 'border-border bg-elevated text-content-secondary hover:text-content-primary'
+            }`}
+          >
+            <Power className="h-3.5 w-3.5" />
+            {workflow?.isActive ? 'Active' : 'Paused'}
+          </button>
 
           <button
             type="button"
