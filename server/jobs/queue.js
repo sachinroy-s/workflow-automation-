@@ -79,34 +79,28 @@ async function registerWorkflowSchedule(workflow) {
   const cron = scheduleNode.params?.cron || '*/5 * * * *';
   const tz = scheduleNode.params?.timezone || 'UTC';
   const queue = getScheduleQueue();
+  const schedulerId = `wf-schedule-${workflow._id.toString()}`;
 
-  await unregisterWorkflowSchedule(workflow._id);
-
-  const job = await queue.add(
-    `schedule-${workflow._id.toString()}`,
-    { workflowId: workflow._id.toString() },
+  const job = await queue.upsertJobScheduler(
+    schedulerId,
+    { pattern: cron, tz },
     {
-      repeat: { pattern: cron, tz },
-      jobId: `wf-schedule-${workflow._id.toString()}`,
+      name: `schedule-${workflow._id.toString()}`,
+      data: { workflowId: workflow._id.toString() },
     }
   );
 
   logger.info(
-    { workflowId: workflow._id.toString(), cron, tz },
-    'Registered workflow schedule repeatable job'
+    { workflowId: workflow._id.toString(), cron, tz, schedulerId },
+    'Registered workflow job scheduler'
   );
   return job;
 }
 
 async function unregisterWorkflowSchedule(workflowId) {
   const queue = getScheduleQueue();
-  const idStr = workflowId.toString();
-  const repeatableJobs = await queue.getRepeatableJobs();
-  for (const rj of repeatableJobs) {
-    if (rj.name === `schedule-${idStr}` || rj.id === `wf-schedule-${idStr}`) {
-      await queue.removeRepeatableByKey(rj.key);
-    }
-  }
+  const schedulerId = `wf-schedule-${workflowId.toString()}`;
+  await queue.removeJobScheduler(schedulerId);
 }
 
 async function closeQueues() {
