@@ -3,6 +3,7 @@ const AppError = require('../utils/AppError');
 const { assertOwnership } = require('../middleware/auth');
 const { registerWorkflowSchedule, unregisterWorkflowSchedule } = require('../jobs/queue');
 const { generateWorkflowFromPrompt } = require('../services/ai/workflowGenerator');
+const { checkAndIncrementAiLimit } = require('../services/usageLimiter');
 
 const MAX_VERSION_HISTORY = 20;
 
@@ -345,6 +346,7 @@ exports.restoreVersion = async (req, res, next) => {
 
 exports.generateFromPrompt = async (req, res, next) => {
   try {
+    await checkAndIncrementAiLimit(req.user.id, 1);
     const { prompt, createDraft } = req.body;
     const generated = await generateWorkflowFromPrompt(prompt);
 

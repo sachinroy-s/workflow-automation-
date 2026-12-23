@@ -4,7 +4,7 @@ const User = require('../models/User');
 const Workflow = require('../models/Workflow');
 const Execution = require('../models/Execution');
 const { signAccessToken } = require('../utils/tokens');
-const { checkAndIncrementRunLimit } = require('../services/usageLimiter');
+const { checkAndIncrementRunLimit, checkAndIncrementAiLimit } = require('../services/usageLimiter');
 const env = require('../config/env');
 
 describe('Phase 11: Admin RBAC & Usage Limits', () => {
@@ -60,5 +60,27 @@ describe('Phase 11: Admin RBAC & Usage Limits', () => {
     jest.spyOn(User, 'findById').mockResolvedValue(userDoc);
 
     await expect(checkAndIncrementRunLimit('u_limit')).rejects.toThrow('Daily workflow run limit');
+  });
+
+  it('enforces daily AI call limit per user with 429', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const userDoc = {
+      _id: 'u_ai_limit',
+      role: 'user',
+      usage: {
+        runsToday: 0,
+        aiCallsToday: env.MAX_AI_CALLS_PER_DAY,
+        totalRuns: 0,
+        totalAiCalls: env.MAX_AI_CALLS_PER_DAY,
+        lastResetDate: today,
+      },
+      save: jest.fn(),
+    };
+    jest.spyOn(User, 'findById').mockResolvedValue(userDoc);
+
+    await expect(checkAndIncrementAiLimit('u_ai_limit', 1)).rejects.toMatchObject({
+      statusCode: 429,
+      code: 'AI_LIMIT_EXCEEDED',
+    });
   });
 });

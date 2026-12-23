@@ -38,18 +38,32 @@ async function checkAndIncrementRunLimit(userId) {
   await user.save();
 }
 
-async function incrementAiUsage(userId, aiCalls = 0) {
+async function checkAndIncrementAiLimit(userId, aiCalls = 1) {
   if (!aiCalls || aiCalls <= 0) return;
   const user = await User.findById(userId);
   if (!user) return;
 
   await resetIfNewDay(user);
+
+  if (user.role !== 'admin' && user.usage.aiCallsToday + aiCalls > env.MAX_AI_CALLS_PER_DAY) {
+    throw new AppError(
+      429,
+      'AI_LIMIT_EXCEEDED',
+      `Daily AI call limit (${env.MAX_AI_CALLS_PER_DAY}/day) reached`
+    );
+  }
+
   user.usage.aiCallsToday += aiCalls;
   user.usage.totalAiCalls += aiCalls;
   await user.save();
 }
 
+async function incrementAiUsage(userId, aiCalls = 0) {
+  return checkAndIncrementAiLimit(userId, aiCalls);
+}
+
 module.exports = {
   checkAndIncrementRunLimit,
+  checkAndIncrementAiLimit,
   incrementAiUsage,
 };

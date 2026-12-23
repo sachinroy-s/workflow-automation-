@@ -5,6 +5,7 @@ const { authenticate } = require('../middleware/auth');
 const validate = require('../middleware/validate');
 const AppError = require('../utils/AppError');
 const { resolveExpressions } = require('../engine/expressionResolver');
+const { checkAndIncrementAiLimit } = require('../services/usageLimiter');
 
 const router = express.Router();
 
@@ -27,6 +28,10 @@ router.post(
       const plugin = getNode(req.params.type);
       if (!plugin) {
         throw new AppError(404, 'NODE_NOT_FOUND', `Node type "${req.params.type}" not found`);
+      }
+
+      if (plugin.category === 'ai') {
+        await checkAndIncrementAiLimit(req.user.id, 1);
       }
 
       const { params, items, nodeOutputsByName } = req.body;
